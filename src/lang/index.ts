@@ -1,0 +1,14 @@
+import { Lexer } from "./Lexer";
+import { Parser } from "./Parser";
+import { Interpreter } from "./Interpreter";
+
+export function runSource(code: string, onOutput?: (s: string) => void) {
+  const lexer = new Lexer(code);
+  const tokens = lexer.tokenize();
+  const parser = new Parser(tokens);
+  const ast = parser.parseProgram();
+  const outputs: string[] = [];
+  const interpreter = new Interpreter((s) => { outputs.push(s); onOutput?.(s); });
+  interpreter.run(ast);
+  return { ast, outputs };
+}
