@@ -1,70 +1,267 @@
+// ------------------------------
+// AST (Abstract Syntax Tree) Node Definitions
+// ------------------------------
+
+// The ASTNode type is a union of all possible node shapes in our language.
+// Every piece of parsed code will be represented as one of these node types.
 export type ASTNode =
-  | ProgramNode
-  | BlockNode
-  | VarDeclNode
-  | ConstDeclNode
-  | ExprStmtNode
-  | PrintNode
-  | IfNode
-  | WhileNode
-  | ForNode
-  | BreakNode
-  | ContinueNode
-  | ReturnNode
-  | FunctionDeclNode
-  | CallNode
-  | AssignmentNode
-  | BinaryOpNode
-  | UnaryOpNode
-  | TernaryNode
-  | NumberNode
-  | StringNode
-  | BooleanNode
-  | NullNode
-  | IdentifierNode
-  | GroupingNode
-  | ArrayNode
-  | ObjectNode
-  | MemberNode      // obj.prop
-  | IndexNode;      // thing[expr]
+  | ProgramNode      // The top-level program container
+  | BlockNode        // A block of statements { ... }
+  | VarDeclNode      // let/var variable declaration
+  | ConstDeclNode    // const variable declaration
+  | ExprStmtNode     // A standalone expression as a statement
+  | PrintNode        // print(expression)
+  | IfNode           // if (...) { ... } else { ... }
+  | WhileNode        // while loop
+  | ForNode          // for loop
+  | BreakNode        // break statement
+  | ContinueNode     // continue statement
+  | ReturnNode       // return statement
+  | FunctionDeclNode // function definition
+  | CallNode         // function call
+  | AssignmentNode   // assignment to variable / object / array
+  | BinaryOpNode     // binary operation: a + b, a - b, etc.
+  | UnaryOpNode      // unary operation: -a, !a, etc.
+  | TernaryNode      // conditional expression: cond ? a : b
+  | NumberNode       // numeric literal
+  | StringNode       // string literal
+  | BooleanNode      // boolean literal
+  | NullNode         // null literal
+  | IdentifierNode   // variable reference
+  | GroupingNode     // parentheses: (expression)
+  | ArrayNode        // array literal: [a, b, c]
+  | ObjectNode       // object literal: { key: value, ... }
+  | MemberNode       // property access: obj.prop
+  | IndexNode;       // index access: obj[expr]
 
-export interface ProgramNode { type: "Program"; body: ASTNode[]; }
-export interface BlockNode { type: "Block"; body: ASTNode[]; }
+// ------------------------------
+// Program & Block nodes
+// ------------------------------
 
-export interface VarDeclNode { type: "VarDecl"; kind: "let"|"var"; name: IdentifierNode; initializer?: ASTNode; }
-export interface ConstDeclNode { type: "ConstDecl"; name: IdentifierNode; initializer: ASTNode; }
+// The root node of the program: contains a list of top-level statements
+export interface ProgramNode {
+  type: "Program";
+  body: ASTNode[];
+}
 
-export interface ExprStmtNode { type: "ExprStmt"; expression: ASTNode; }
-export interface PrintNode { type: "Print"; expression: ASTNode; }
+// A block node: represents `{ statement1; statement2; ... }`
+export interface BlockNode {
+  type: "Block";
+  body: ASTNode[];
+}
 
-export interface IfNode { type: "If"; condition: ASTNode; thenBranch: BlockNode; elseBranch?: BlockNode; }
-export interface WhileNode { type: "While"; condition: ASTNode; body: BlockNode; }
-export interface ForNode { type: "For"; init?: ASTNode; condition?: ASTNode; update?: ASTNode; body: BlockNode; }
-export interface BreakNode { type: "Break"; }
-export interface ContinueNode { type: "Continue"; }
+// ------------------------------
+// Variable declarations
+// ------------------------------
 
-export interface ReturnNode { type: "Return"; argument?: ASTNode; }
+// A variable declaration: `let x = expr;` or `var x = expr;`
+export interface VarDeclNode {
+  type: "VarDecl";
+  kind: "let" | "var";       // whether it's let or var
+  name: IdentifierNode;      // variable name
+  initializer?: ASTNode;     // optional initial value
+}
 
-export interface FunctionDeclNode { type: "FunctionDecl"; name?: IdentifierNode; params: IdentifierNode[]; body: BlockNode; }
-export interface CallNode { type: "Call"; callee: ASTNode; args: ASTNode[]; }
+// A constant declaration: `const x = expr;`
+export interface ConstDeclNode {
+  type: "ConstDecl";
+  name: IdentifierNode;      // constant name
+  initializer: ASTNode;      // required initial value
+}
 
-export interface AssignmentNode { type: "Assign"; op: string; target: IdentifierNode|MemberNode|IndexNode; value: ASTNode; }
+// ------------------------------
+// Statements
+// ------------------------------
 
-export interface BinaryOpNode { type: "Binary"; operator: string; left: ASTNode; right: ASTNode; }
-export interface UnaryOpNode { type: "Unary"; operator: string; right: ASTNode; }
-export interface TernaryNode { type: "Ternary"; test: ASTNode; consequent: ASTNode; alternate: ASTNode; }
+// Expression statement: `expr;`
+export interface ExprStmtNode {
+  type: "ExprStmt";
+  expression: ASTNode;
+}
 
-export interface NumberNode { type: "Number"; value: number; }
-export interface StringNode { type: "String"; value: string; }
-export interface BooleanNode { type: "Boolean"; value: boolean; }
-export interface NullNode { type: "Null"; }
+// Print statement: `print(expr);`
+export interface PrintNode {
+  type: "Print";
+  expression: ASTNode;
+}
 
-export interface IdentifierNode { type: "Identifier"; name: string; }
-export interface GroupingNode { type: "Grouping"; expression: ASTNode; }
+// If statement: `if (condition) { ... } else { ... }`
+export interface IfNode {
+  type: "If";
+  condition: ASTNode;
+  thenBranch: BlockNode;       // block executed if condition is true
+  elseBranch?: BlockNode;      // optional else block
+}
 
-export interface ArrayNode { type: "Array"; elements: ASTNode[]; }
-export interface ObjectProp { key: string; value: ASTNode; }
-export interface ObjectNode { type: "Object"; properties: ObjectProp[]; }
+// While loop: `while (condition) { ... }`
+export interface WhileNode {
+  type: "While";
+  condition: ASTNode;
+  body: BlockNode;
+}
 
-export interface MemberNode { type: "Member"; object: ASTNode; property: IdentifierNode; }
-export interface IndexNode { type: "Index"; object: ASTNode; index: ASTNode; }
+// For loop: `for (init; condition; update) { ... }`
+export interface ForNode {
+  type: "For";
+  init?: ASTNode;              // initialization step
+  condition?: ASTNode;         // loop condition
+  update?: ASTNode;            // update step
+  body: BlockNode;              // loop body
+}
+
+// Loop control: `break;`
+export interface BreakNode {
+  type: "Break";
+}
+
+// Loop control: `continue;`
+export interface ContinueNode {
+  type: "Continue";
+}
+
+// Return statement: `return expr;`
+export interface ReturnNode {
+  type: "Return";
+  argument?: ASTNode;           // optional value to return
+}
+
+// ------------------------------
+// Functions
+// ------------------------------
+
+// Function declaration: `function name(params) { body }`
+export interface FunctionDeclNode {
+  type: "FunctionDecl";
+  name?: IdentifierNode;        // optional name (anonymous functions have no name)
+  params: IdentifierNode[];     // parameter names
+  body: BlockNode;               // function body
+}
+
+// Function call: `callee(arg1, arg2, ...)`
+export interface CallNode {
+  type: "Call";
+  callee: ASTNode;               // thing being called
+  args: ASTNode[];               // arguments passed
+}
+
+// ------------------------------
+// Assignments
+// ------------------------------
+
+// Assignment: `target = value`, `target += value`, etc.
+export interface AssignmentNode {
+  type: "Assign";
+  op: string;                    // operator (=, +=, -=, etc.)
+  target: IdentifierNode | MemberNode | IndexNode; // variable, property, or index
+  value: ASTNode;                 // value being assigned
+}
+
+// ------------------------------
+// Expressions
+// ------------------------------
+
+// Binary operation: `a + b`, `a * b`, etc.
+export interface BinaryOpNode {
+  type: "Binary";
+  operator: string;
+  left: ASTNode;
+  right: ASTNode;
+}
+
+// Unary operation: `-a`, `!a`, etc.
+export interface UnaryOpNode {
+  type: "Unary";
+  operator: string;
+  right: ASTNode;
+}
+
+// Ternary expression: `condition ? value1 : value2`
+export interface TernaryNode {
+  type: "Ternary";
+  test: ASTNode;                  // condition
+  consequent: ASTNode;            // if true
+  alternate: ASTNode;             // if false
+}
+
+// ------------------------------
+// Literals
+// ------------------------------
+
+// Number literal: `123`
+export interface NumberNode {
+  type: "Number";
+  value: number;
+}
+
+// String literal: `"hello"`
+export interface StringNode {
+  type: "String";
+  value: string;
+}
+
+// Boolean literal: `true` or `false`
+export interface BooleanNode {
+  type: "Boolean";
+  value: boolean;
+}
+
+// Null literal: `null`
+export interface NullNode {
+  type: "Null";
+}
+
+// ------------------------------
+// Identifiers & grouping
+// ------------------------------
+
+// Variable name reference: `x`
+export interface IdentifierNode {
+  type: "Identifier";
+  name: string;
+}
+
+// Parentheses around an expression: `(expr)`
+export interface GroupingNode {
+  type: "Grouping";
+  expression: ASTNode;
+}
+
+// ------------------------------
+// Collections
+// ------------------------------
+
+// Array literal: `[elem1, elem2, ...]`
+export interface ArrayNode {
+  type: "Array";
+  elements: ASTNode[];
+}
+
+// Object property definition inside an object literal
+export interface ObjectProp {
+  key: string;                   // property name
+  value: ASTNode;                 // property value
+}
+
+// Object literal: `{ key1: value1, key2: value2 }`
+export interface ObjectNode {
+  type: "Object";
+  properties: ObjectProp[];
+}
+
+// ------------------------------
+// Object/Array Access
+// ------------------------------
+
+// Property access by name: `obj.prop`
+export interface MemberNode {
+  type: "Member";
+  object: ASTNode;                // object being accessed
+  property: IdentifierNode;       // property name
+}
+
+// Index access by expression: `obj[expr]`
+export interface IndexNode {
+  type: "Index";
+  object: ASTNode;                 // object/array being accessed
+  index: ASTNode;                  // index/key expression
+}

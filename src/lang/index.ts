@@ -7,6 +7,7 @@ export function runSource(code: string, onOutput?: (s: string) => void) {
   const tokens = lexer.tokenize();
   const parser = new Parser(tokens);
   const ast = parser.parseProgram();
+  console.log(ast)
   const outputs: string[] = [];
   const interpreter = new Interpreter((s) => { outputs.push(s); onOutput?.(s); });
   interpreter.run(ast);
