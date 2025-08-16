@@ -38,7 +38,8 @@ import type {
  * comparison  -> term ( (">" | ">=" | "<" | "<=") term )* 
  * term        -> factor ( ("+" | "-") factor )* 
  * factor      -> unary ( ("*" | "/" | "%") unary )* 
- * unary       -> ("!" | "-") unary | callOrMember ;
+ * unary       -> ("!" | "-","++" | "--") unary | postfix ;
+ * postfix    --> callOrMember ("++"|"--")*
  * callOrMember-> primary ( "(" args? ")" | "." IDENT | "[" expression "]" )* 
  * args        -> expression ("," expression)* ;
  * primary     -> NUMBER | STRING | TRUE | FALSE | NULL | IDENT | "(" expression ")"
@@ -76,6 +77,14 @@ export class Parser {
   if (this.match(TokenType.ANY_TYPE)) return { type: "AnyType" };
   throw new Error("Expected type annotation");
 }
+ private inferType(t: any): TypeAnnotation {
+  switch (typeof t) {
+    case "number": return {type: "NumberType"};
+    case "string": return {type: "StringType"};
+    case "boolean": return {type: "BooleanType"};
+    default: return {type: "AnyType"};
+  }
+  }
 
   private declaration(): ASTNode {
     if (this.match(TokenType.VAR)) return this.varDecl("var");
@@ -91,6 +100,7 @@ export class Parser {
     if (this.match(TokenType.COLON)) varType = this.parseTypeAnnotation();
     let initializer: ASTNode | undefined;
     if (this.match(TokenType.EQUAL)) initializer = this.expression();
+    if(initializer!==undefined && varType===undefined)varType = this.inferType(initializer);
     this.consume(TokenType.SEMICOLON, "Expected ';' after variable declaration");
     return { type: "VarDecl", kind, name: { type: "Identifier", name: nameTok.lexeme }, varType, initializer };
   }
@@ -101,6 +111,7 @@ export class Parser {
     if (this.match(TokenType.COLON)) varType = this.parseTypeAnnotation();
     this.consume(TokenType.EQUAL, "Expected '=' after const name");
     const init = this.expression();
+    if(varType===undefined)varType = this.inferType(init);
     this.consume(TokenType.SEMICOLON, "Expected ';' after const");
     return { type: "ConstDecl", name: { type: "Identifier", name: nameTok.lexeme }, varType, initializer: init };
   }
@@ -111,11 +122,13 @@ export class Parser {
       name = { type: "Identifier", name: this.advance().lexeme };
     }
     this.consume(TokenType.LEFT_PAREN, "Expected '(' after function");
-    const params: IdentifierNode[] = [];
+    const params: {id:IdentifierNode,paramType?:TypeAnnotation}[] = [];
     if (!this.check(TokenType.RIGHT_PAREN)) {
       do {
         const p = this.consume(TokenType.IDENTIFIER, "Expected parameter name");
-        params.push({ type: "Identifier", name: p.lexeme });
+        let paramType: TypeAnnotation | undefined;
+        if (this.match(TokenType.COLON)) paramType = this.parseTypeAnnotation();
+        params.push({ id: { type: "Identifier", name: p.lexeme }, paramType });
       } while (this.match(TokenType.COMMA));
     }
     this.consume(TokenType.RIGHT_PAREN, "Expected ')' after parameters");
@@ -138,7 +151,7 @@ export class Parser {
       this.consume(TokenType.SEMICOLON, "Expected ';' after return");
       return { type: "Return", argument: arg };
     }
-    if (this.match(TokenType.LEFT_BRACE)) return this.block();
+    if (this.check(TokenType.LEFT_BRACE)) return this.block();
     if (this.check(TokenType.FUNCTION)) return this.funDecl(false);
     return this.exprStmt();
   }
@@ -153,7 +166,7 @@ export class Parser {
     this.consume(TokenType.LEFT_PAREN, "Expected '(' after 'if'");
     const cond = this.expression();
     this.consume(TokenType.RIGHT_PAREN, "Expected ')' after condition");
-    const thenBranch = this.block();
+    const thenBranch = this.statement();
     let elseBranch: BlockNode | undefined;
     if (this.match(TokenType.ELSE)) {
         elseBranch = this.block();
@@ -193,7 +206,7 @@ export class Parser {
     if (!this.check(TokenType.RIGHT_PAREN)) update = this.expression();
     this.consume(TokenType.RIGHT_PAREN, "Expected ')' after for clauses");
 
-    const body = this.block();
+    const body = this.statement();
     return { type: "For", init, condition, update, body };
   }
 
@@ -300,12 +313,21 @@ export class Parser {
   }
 
   private unary(): ASTNode {
-    if (this.match(TokenType.BANG, TokenType.MINUS)) {
+    if (this.match(TokenType.BANG, TokenType.MINUS, TokenType.PLUS_PLUS, TokenType.MINUS_MINUS)) {
       const op = this.previous().lexeme;
       const right = this.unary();
       return { type: "Unary", operator: op, right };
     }
-    return this.callOrMember();
+    return this.postfix();
+  }
+
+  private postfix(): ASTNode {
+    let expr = this.callOrMember();
+    while (this.match(TokenType.PLUS_PLUS, TokenType.MINUS_MINUS)) {
+      const op = this.previous().lexeme;
+      expr = { type: "Postfix", operator: op, operand: expr };
+    }
+    return expr;
   }
 
   private callOrMember(): ASTNode {
@@ -356,11 +378,13 @@ export class Parser {
   private functionExpr(): FunctionDeclNode {
     // current token is FUNCTION (already matched by caller)
     this.consume(TokenType.LEFT_PAREN, "Expected '(' after function");
-    const params: IdentifierNode[] = [];
+    const params: {id:IdentifierNode,paramType?:TypeAnnotation}[] = [];
     if (!this.check(TokenType.RIGHT_PAREN)) {
       do {
         const p = this.consume(TokenType.IDENTIFIER, "Expected parameter name");
-        params.push({ type: "Identifier", name: p.lexeme });
+        let paramType: TypeAnnotation | undefined;
+        if(this.match(TokenType.COLON)) paramType = this.parseTypeAnnotation();
+        params.push({ id: { type: "Identifier", name: p.lexeme }, paramType });
       } while (this.match(TokenType.COMMA));
     }
     this.consume(TokenType.RIGHT_PAREN, "Expected ')' after parameters");

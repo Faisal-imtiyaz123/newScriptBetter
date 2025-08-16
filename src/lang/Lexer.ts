@@ -222,8 +222,14 @@ export class Lexer {
       case "?": return this.makeToken(TokenType.QUESTION, c);
 
       // Arithmetic operators with optional = suffix
-      case "+": return this.makeToken(this.match("=") ? TokenType.PLUS_EQUAL : TokenType.PLUS, this.src.slice(this.start, this.current));
-      case "-": return this.makeToken(this.match("=") ? TokenType.MINUS_EQUAL : TokenType.MINUS, this.src.slice(this.start, this.current));
+      case "+": 
+      if(this.match("+")) return this.makeToken(TokenType.PLUS_PLUS, this.src.slice(this.start, this.current));
+      if(this.match("=")) return this.makeToken(TokenType.PLUS_EQUAL, this.src.slice(this.start, this.current));
+      return this.makeToken(TokenType.PLUS, this.src.slice(this.start, this.current));
+      case "-": 
+      if(this.match("-")) return this.makeToken(TokenType.MINUS_MINUS, this.src.slice(this.start, this.current));
+      if(this.match("=")) return this.makeToken(TokenType.MINUS_EQUAL, this.src.slice(this.start, this.current));
+      return this.makeToken(TokenType.MINUS, this.src.slice(this.start, this.current));
       case "*": return this.makeToken(this.match("=") ? TokenType.STAR_EQUAL : TokenType.STAR, this.src.slice(this.start, this.current));
       case "/": return this.makeToken(this.match("=") ? TokenType.SLASH_EQUAL : TokenType.SLASH, this.src.slice(this.start, this.current));
       case "%": return this.makeToken(this.match("=") ? TokenType.PERCENT_EQUAL : TokenType.PERCENT, this.src.slice(this.start, this.current));

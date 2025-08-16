@@ -32,7 +32,8 @@ export type ASTNode =
   | ArrayNode        // array literal: [a, b, c]
   | ObjectNode       // object literal: { key: value, ... }
   | MemberNode       // property access: obj.prop
-  | IndexNode;       // index access: obj[expr]
+  | IndexNode        // index access: obj[expr]
+  | PostfixNode      // postfix increment/decrement: expr++, expr--
 
 export type TypeAnnotation =
   | { type: "NumberType" }
@@ -72,6 +73,7 @@ export interface VarDeclNode {
 export interface ConstDeclNode {
   type: "ConstDecl";
   name: IdentifierNode;      // constant name
+  varType?: TypeAnnotation;  // optional type annotation
   initializer: ASTNode;      // required initial value
 }
 
@@ -95,8 +97,8 @@ export interface PrintNode {
 export interface IfNode {
   type: "If";
   condition: ASTNode;
-  thenBranch: BlockNode;       // block executed if condition is true
-  elseBranch?: BlockNode;      // optional else block
+  thenBranch: ASTNode;       // block executed if condition is true
+  elseBranch?: ASTNode;      // optional else block
 }
 
 // While loop: `while (condition) { ... }`
@@ -112,7 +114,7 @@ export interface ForNode {
   init?: ASTNode;              // initialization step
   condition?: ASTNode;         // loop condition
   update?: ASTNode;            // update step
-  body: BlockNode;              // loop body
+  body: ASTNode;              // loop body
 }
 
 // Loop control: `break;`
@@ -139,7 +141,7 @@ export interface ReturnNode {
 export interface FunctionDeclNode {
   type: "FunctionDecl";
   name?: IdentifierNode;        // optional name (anonymous functions have no name)
-  params: IdentifierNode[];
+  params: { id: IdentifierNode; paramType?: TypeAnnotation }[];
   returnType?: TypeAnnotation;  // optional return type
   body: BlockNode;               // function body
 }
@@ -180,6 +182,17 @@ export interface UnaryOpNode {
   type: "Unary";
   operator: string;
   right: ASTNode;
+}
+export interface PostfixNode {
+  type: "Postfix";
+  operator: string;
+  operand: ASTNode;
+}
+export interface UpdateExpressionNode {
+  type: "UpdateExpression";
+  operator: "++" | "--";      // which operator
+  argument: IdentifierNode;   // what variable is being updated
+  prefix: boolean;            // true = ++i, false = i++
 }
 
 // Ternary expression: `condition ? value1 : value2`

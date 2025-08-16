@@ -2,7 +2,7 @@
 import type { 
   ArrayNode, AssignmentNode, ASTNode, BinaryOpNode, BlockNode, BooleanNode, CallNode, 
   ConstDeclNode, ExprStmtNode, ForNode, FunctionDeclNode, GroupingNode, IdentifierNode, 
-  IfNode, IndexNode, MemberNode, NumberNode, ObjectNode, PrintNode, ProgramNode, 
+  IfNode, IndexNode, MemberNode, NumberNode, ObjectNode, PostfixNode, PrintNode, ProgramNode, 
   ReturnNode, StringNode, TernaryNode, UnaryOpNode, VarDeclNode, WhileNode 
 } from "./Ast";
 
@@ -14,10 +14,11 @@ import { BreakSignal, ContinueSignal, ReturnSignal, createGlobalEnv } from "./Ru
 
 // Structure representing a user-defined function
 type FnValue = { 
-  params: string[];       // parameter names
+  params:{name:string,type:string}[];       // parameter names
   body: BlockNode;        // function body block
   closure: Environment;   // environment at function definition (for closures)
-  name?: string;          // optional function name
+  name?: string;     
+  returnType?: string;   // optional return type
 };
 
 export class Interpreter {
@@ -47,7 +48,16 @@ export class Interpreter {
     this.eval(program); 
   }
 
-  // Helper to execute code in a new environment, restoring the old one after
+  // Helpeers
+  private typeToString(t: any): string {
+  switch (t.type) {
+    case "NumberType": return "number";
+    case "StringType": return "string";
+    case "BooleanType": return "boolean";
+    case "AnyType": return "any";
+    default: return "any";
+  }
+}
   private withEnv<T>(fn: () => T, parent?: Environment): T {
     const prev = this.env;                       // Remember current env
     this.env = parent ?? new Environment(this.env); // Use given parent or create child scope
@@ -78,7 +88,11 @@ export class Interpreter {
       case "VarDecl": {
         const n = node as VarDeclNode;
         const value = n.initializer ? this.eval(n.initializer) : null;
-        this.env.declare(n.name.name, value, false); // false → not constant
+        const type = n.varType ? this.typeToString(n.varType) : undefined; // Get type if exists
+        if(type!=="any" && value!==null && typeof value !== type) {
+          throw new Error(`Type mismatch: expected ${type}, got ${typeof value}`);
+        }
+        this.env.declare(n.name.name, value, false,type); // false → not constant
         return;
       }
 
@@ -86,7 +100,11 @@ export class Interpreter {
       case "ConstDecl": {
         const n = node as ConstDeclNode;
         const value = this.eval(n.initializer);
-        this.env.declare(n.name.name, value, true); // true → constant
+        const type = n.varType ? this.typeToString(n.varType) : undefined; // Get type if exists
+        if (type !== "any" && typeof value !== type) {
+          throw new Error(`Type error: const ${n.name.name} is declared as ${type} but got ${typeof value}`);
+        }
+        this.env.declare(n.name.name, value, true,type); // true → constant
         return;
       }
 
@@ -162,20 +180,19 @@ export class Interpreter {
       // === Function declaration ===
       case "FunctionDecl": {
         const n = node as FunctionDeclNode;
-
         // Create function object with parameters, body, closure, and name
         const fn: FnValue = { 
-          params: n.params.map(p => p.name), 
+          params: n.params.map(p => ({ name: p.id.name, type: p.paramType ? this.typeToString(p.paramType) : "any" })), 
           body: n.body, 
           closure: this.env, 
+          returnType: n.returnType ? this.typeToString(n.returnType) : "any",
           name: n.name?.name 
         };
 
         // Wrap in callable wrapper
         const value = this.makeCallable(fn);
-
         // Store in current scope if named
-        if (n.name) this.env.declare(n.name.name, value, false);
+        if (n.name) this.env.declare(n.name.name, value, false,"function");
 
         return value;
       }
@@ -185,12 +202,11 @@ export class Interpreter {
         const n = node as CallNode;
         const callee = this.eval(n.callee);         // Evaluate function expression
         const args = n.args.map(a => this.eval(a)); // Evaluate arguments
-
+        console.log(n)
         // If it's a JS-native function, just call it
         if (typeof callee === "function") {
           return callee(...args);
         }
-
         // If it's a wrapped user-defined function
         if (callee && callee.__callable === true) {
           const fn: FnValue = callee.__fn;
@@ -222,7 +238,7 @@ export class Interpreter {
         // Variable assignment
         if (n.target.type === "Identifier") {
           const name = (n.target as IdentifierNode).name;
-          const cur = safeGet(() => this.env.get(name));
+          const cur = getOrThrow(() => this.env.get(name));
           const value = assignOp(cur, n.op, right);
           this.env.assign(name, value);
           return value;
@@ -287,8 +303,38 @@ export class Interpreter {
         switch (n.operator) {
           case "-": return -v;
           case "!": return !this.truthy(v);
+          case "++":{
+            if(n.right.type !== "Identifier") {
+              throw new Error("Invalid operand for ++ operator");
+            }
+            const name = (n.right as IdentifierNode).name;
+            const cur = getOrThrow(() => this.env.get(name));
+            this.env.assign(name, cur + 1);
+            return cur + 1;
+          }
+          case "--": {
+            if(n.right.type !== "Identifier") {
+              throw new Error("Invalid operand for -- operator");
+            }
+            const name = (n.right as IdentifierNode).name;
+            const cur = getOrThrow(() => this.env.get(name));
+            this.env.assign(name, cur - 1);
+            return cur - 1;
+          }
           default: throw new Error(`Unknown unary ${n.operator}`);
         }
+      }
+      case "Postfix": {
+        const n = node as PostfixNode;
+        if (n.operator === "++" || n.operator === "--") {
+          if (n.operand.type !== "Identifier") {
+            throw new Error(`Invalid operand for ${n.operator} operator`);
+          }
+          const name = (n.operand as IdentifierNode).name;
+          const cur = getOrThrow(() => this.env.get(name));
+          this.env.assign(name, n.operator === "++" ? cur + 1 : cur - 1);
+        }
+        throw new Error(`Unknown postfix operator ${n.operator}`);
       }
 
       // === Ternary ===
@@ -363,26 +409,38 @@ export class Interpreter {
 
   // Actually execute a user-defined function
   private callUserFn(fn: FnValue, args: any[]) {
-    console.log("hi")
+    if (args.length !== fn.params.length) {
+    throw new Error(`Function ${fn.name ?? "<anon>"} expected ${fn.params.length} args, got ${args.length}`);
+  }
     const callEnv = new Environment(fn.closure); // Create scope linked to closure
 
     // Declare each parameter in the function's scope
-    fn.params.forEach((p, i) => callEnv.declare(p, args[i], false));
-
+    fn.params.forEach((p, i) => {
+    if (p.type !== "any" && typeof args[i] !== p.type) {
+      throw new Error(`Type error: parameter ${p.name} expects ${p.type}, got ${typeof args[i]}`);
+    }
+    callEnv.declare(p.name, args[i], false, p.type);
+  });
     try {
-      return this.withEnv(() => {
+      this.withEnv(() => {
         this.eval(fn.body);  // Execute body
         return null;         // If no return signal, return null
       }, callEnv);
     } 
     catch (sig) {
-      if (sig instanceof ReturnSignal) return sig.value; // Handle return
+      if (sig instanceof ReturnSignal) {
+        // Handle return
+        if(sig.value !== undefined && fn.returnType !== "any" && typeof sig.value !== fn.returnType) {
+          throw new Error(`Type error: function ${fn.name ?? "<anon>"} declared to return ${fn.returnType}, got ${typeof sig.value}`);
+        }
+        return sig.value;
+      }
       throw sig; // Other signals bubble up
     }
   }
 }
 
 // Helper to get variable safely without throwing
-function safeGet<T>(fn: () => T): T | undefined {
-  try { return fn(); } catch { return undefined; }
+function getOrThrow<T>(fn: () => T,errorMsg?:string): T {
+  try { return fn(); } catch { throw new Error(errorMsg ?? "Variable not found"); }
 }

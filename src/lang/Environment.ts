@@ -1,44 +1,45 @@
+type Binding = {
+  value: any;
+  constant: boolean;
+  type?: string; // e.g. "number" | "string" | "boolean" | "any"
+};
 export class Environment {
   // A map that stores variables in the current scope
   // Key: variable name
   // Value: { value: any, constant: boolean } — holds the actual value & whether it’s a constant (like `const` in JS)
-  private values = new Map<string, { value: any; constant: boolean }>();
+  private values = new Map<string, Binding>();
 
   // The constructor optionally takes a parent Environment
   // This allows scope chaining (like nested blocks or function scopes)
   constructor(public readonly parent?: Environment) {}
-
+  private checkType(value: any, type: string) {
+    switch (type) {
+      case "number": return typeof value === "number";
+      case "string": return typeof value === "string";
+      case "boolean": return typeof value === "boolean";
+      case "any": return true;
+      default: return true;
+    }
+  }
   // Declare a new variable in the current scope
-  declare(name: string, value: any, constant = false) {
+  declare(name: string, value: any, constant:boolean, type?: string) {
     // If variable already exists in this scope, throw error
     if (this.values.has(name)) 
       throw new Error(`Variable '${name}' already declared in this scope`);
 
     // Otherwise, store it in this scope
-    this.values.set(name, { value, constant });
+    this.values.set(name, { value, constant,type });
   }
 
   // Assign a new value to an existing variable
   assign(name: string, value: any): void {
-    // If variable exists in current scope
-    if (this.values.has(name)) {
-      const slot = this.values.get(name)!; // Get stored {value, constant} object
-
-      // If it's constant, disallow re-assignment
-      if (slot.constant) 
-        throw new Error(`Cannot assign to const '${name}'`);
-
-      // Otherwise, update the value
-      slot.value = value;
-      return; // Done
+    if(!this.values.get(name)) throw new Error(`Variable '${name}' is not declared in this scope`);
+    const slot = this.values.get(name);
+    if(slot?.constant) throw new Error(`Cannot assign to const '${name}'`);
+    if(slot?.type && slot.type!=="any"){
+      if(!this.checkType(value, slot.type)) throw new Error(`Type mismatch: expected ${slot.type}, got ${typeof value}`);
     }
-
-    // If not in current scope, try assigning in the parent scope
-    if (this.parent) 
-      return this.parent.assign(name, value);
-
-    // If variable not found anywhere, throw error
-    throw new Error(`Undefined variable '${name}'`);
+    slot!.value = value;
   }
 
   // Retrieve a variable's value
