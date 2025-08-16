@@ -34,6 +34,11 @@ export type ASTNode =
   | MemberNode       // property access: obj.prop
   | IndexNode;       // index access: obj[expr]
 
+export type TypeAnnotation =
+  | { type: "NumberType" }
+  | { type: "StringType" }
+  | { type: "BooleanType" }
+  | { type: "AnyType" };
 // ------------------------------
 // Program & Block nodes
 // ------------------------------
@@ -58,7 +63,8 @@ export interface BlockNode {
 export interface VarDeclNode {
   type: "VarDecl";
   kind: "let" | "var";       // whether it's let or var
-  name: IdentifierNode;      // variable name
+  name: IdentifierNode;   
+  varType?:TypeAnnotation   // variable name
   initializer?: ASTNode;     // optional initial value
 }
 
@@ -133,7 +139,8 @@ export interface ReturnNode {
 export interface FunctionDeclNode {
   type: "FunctionDecl";
   name?: IdentifierNode;        // optional name (anonymous functions have no name)
-  params: IdentifierNode[];     // parameter names
+  params: IdentifierNode[];
+  returnType?: TypeAnnotation;  // optional return type
   body: BlockNode;               // function body
 }
 

@@ -2,7 +2,8 @@ import {  TokenType, type Token } from "./tokens";
 import type {
     ASTNode, ProgramNode, BlockNode, VarDeclNode, ConstDeclNode, ExprStmtNode, PrintNode,
     IfNode, WhileNode, ForNode, FunctionDeclNode, NumberNode, StringNode, BooleanNode, NullNode,
-    IdentifierNode, GroupingNode, ArrayNode, ObjectNode, ObjectProp
+    IdentifierNode, GroupingNode, ArrayNode, ObjectNode, ObjectProp,
+    TypeAnnotation
 } from "./Ast";
 
 /**
@@ -68,6 +69,13 @@ export class Parser {
   private check(type: TokenType): boolean { return !this.isAtEnd() && this.peek().type === type; }
   private match(...types: TokenType[]): boolean { for (const t of types) { if (this.check(t)) { this.advance(); return true; } } return false; }
   private consume(type: TokenType, msg: string): Token { if (this.check(type)) return this.advance(); throw new Error(`${msg} at '${this.peek().lexeme}'`); }
+  private parseTypeAnnotation(): TypeAnnotation {
+  if (this.match(TokenType.NUMBER_TYPE)) return { type: "NumberType" };
+  if (this.match(TokenType.STRING_TYPE)) return { type: "StringType" };
+  if (this.match(TokenType.BOOLEAN_TYPE)) return { type: "BooleanType" };
+  if (this.match(TokenType.ANY_TYPE)) return { type: "AnyType" };
+  throw new Error("Expected type annotation");
+}
 
   private declaration(): ASTNode {
     if (this.match(TokenType.VAR)) return this.varDecl("var");
@@ -79,18 +87,22 @@ export class Parser {
 
   private varDecl(kind: "var"|"let"): VarDeclNode {
     const nameTok = this.consume(TokenType.IDENTIFIER, "Expected variable name");
+    let varType: TypeAnnotation | undefined ;
+    if (this.match(TokenType.COLON)) varType = this.parseTypeAnnotation();
     let initializer: ASTNode | undefined;
     if (this.match(TokenType.EQUAL)) initializer = this.expression();
     this.consume(TokenType.SEMICOLON, "Expected ';' after variable declaration");
-    return { type: "VarDecl", kind, name: { type: "Identifier", name: nameTok.lexeme }, initializer };
+    return { type: "VarDecl", kind, name: { type: "Identifier", name: nameTok.lexeme }, varType, initializer };
   }
 
   private constDecl(): ConstDeclNode {
     const nameTok = this.consume(TokenType.IDENTIFIER, "Expected constant name");
+    let varType: TypeAnnotation | undefined;
+    if (this.match(TokenType.COLON)) varType = this.parseTypeAnnotation();
     this.consume(TokenType.EQUAL, "Expected '=' after const name");
     const init = this.expression();
     this.consume(TokenType.SEMICOLON, "Expected ';' after const");
-    return { type: "ConstDecl", name: { type: "Identifier", name: nameTok.lexeme }, initializer: init };
+    return { type: "ConstDecl", name: { type: "Identifier", name: nameTok.lexeme }, varType, initializer: init };
   }
 
   private funDecl(named: boolean): FunctionDeclNode {
@@ -107,8 +119,10 @@ export class Parser {
       } while (this.match(TokenType.COMMA));
     }
     this.consume(TokenType.RIGHT_PAREN, "Expected ')' after parameters");
+    let returnType: TypeAnnotation | undefined;
+    if (this.match(TokenType.COLON)) returnType = this.parseTypeAnnotation();
     const body = this.block();
-    return { type: "FunctionDecl", name, params, body };
+    return { type: "FunctionDecl", name, params, returnType, body };
   }
 
   private statement(): ASTNode {
