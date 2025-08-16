@@ -333,10 +333,11 @@ export class Interpreter {
           const name = (n.operand as IdentifierNode).name;
           const cur = getOrThrow(() => this.env.get(name));
           this.env.assign(name, n.operator === "++" ? cur + 1 : cur - 1);
+        }else {
+          throw new Error(`Unknown postfix operator ${n.operator}`);
         }
-        throw new Error(`Unknown postfix operator ${n.operator}`);
+        break;
       }
-
       // === Ternary ===
       case "Ternary": {
         const n = node as TernaryNode;
