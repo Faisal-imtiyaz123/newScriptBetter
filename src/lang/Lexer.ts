@@ -235,8 +235,13 @@ export class Lexer {
       case "<": return this.makeToken(this.match("=") ? TokenType.LESS_EQUAL : TokenType.LESS, this.src.slice(this.start, this.current));
 
       // Logical operators
-      case "&": if (this.match("&")) return this.makeToken(TokenType.AND_AND, "&&"); break;
-      case "|": if (this.match("|")) return this.makeToken(TokenType.OR_OR, "||"); break;
+     case "&":
+     if (this.match("&")) return this.makeToken(TokenType.AND_AND, "&&");
+     return this.makeToken(TokenType.AMP, "&");
+
+     case "|":
+     if (this.match("|")) return this.makeToken(TokenType.OR_OR, "||");
+     return this.makeToken(TokenType.PIPE, "|");
 
       // Strings
       case '"': return this.string();

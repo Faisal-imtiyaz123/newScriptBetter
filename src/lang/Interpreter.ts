@@ -126,27 +126,28 @@ export class Interpreter {
       }
 
       // === For loop ===
-      case "For": {
-        const n = node as ForNode;
-        return this.withEnv(() => {
-          if (n.init) this.eval(n.init);
-          loop: while (n.condition ? this.truthy(this.eval(n.condition)) : true) {
-            try { 
-              this.eval(n.body); 
-            }
-            catch (sig) {
-              if (sig instanceof BreakSignal) break loop;
-              if (sig instanceof ContinueSignal) { 
-                if (n.update) this.eval(n.update); 
-                continue loop; 
-              }
-              throw sig;
-            }
-            if (n.update) this.eval(n.update);
-          }
-        });
+     case "For": {
+  const n = node as ForNode;
+  return this.withEnv(() => {
+    if (n.init) this.eval(n.init);
+
+    while (n.condition ? this.truthy(this.eval(n.condition)) : true) {
+      try {
+        this.eval(n.body);
+      }
+      catch (sig) {
+        if (sig instanceof BreakSignal) break; // break out of the while
+        if (sig instanceof ContinueSignal) {
+          if (n.update) this.eval(n.update); // run update on continue
+          continue; // go to next iteration
+        }
+        throw sig;
       }
 
+      if (n.update) this.eval(n.update);
+    }
+  });
+}
       // === Loop control signals ===
       case "Break": throw new BreakSignal();
       case "Continue": throw new ContinueSignal();
@@ -362,6 +363,7 @@ export class Interpreter {
 
   // Actually execute a user-defined function
   private callUserFn(fn: FnValue, args: any[]) {
+    console.log("hi")
     const callEnv = new Environment(fn.closure); // Create scope linked to closure
 
     // Declare each parameter in the function's scope

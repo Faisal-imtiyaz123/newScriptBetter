@@ -1,7 +1,4 @@
-// Import the token types and token structure
-import { TokenType, type Token } from "./tokens";
-
-// Import all AST (Abstract Syntax Tree) node type definitions
+import {  TokenType, type Token } from "./tokens";
 import type {
     ASTNode, ProgramNode, BlockNode, VarDeclNode, ConstDeclNode, ExprStmtNode, PrintNode,
     IfNode, WhileNode, ForNode, FunctionDeclNode, NumberNode, StringNode, BooleanNode, NullNode,
@@ -9,85 +6,69 @@ import type {
 } from "./Ast";
 
 /**
- * This comment block describes the grammar our parser implements.
- * The grammar uses a recursive descent approach — each rule in the grammar
- * corresponds to a method in the Parser class.
- * 
- * Example:
- *   program      -> declaration* EOF
- *   declaration  -> varDecl | constDecl | funDecl | statement
- *   ...
- * See the rest below for full details.
+ * Grammar (modern core):
+ *
+ * program      -> declaration* EOF
+ * declaration  -> varDecl | constDecl | funDecl | statement
+ * varDecl      -> ("var" | "let") IDENT ("=" expression)? ";"
+ * constDecl    -> "const" IDENT "=" expression ";"
+ * funDecl      -> "function" IDENT? "(" params? ")" block
+ * params       -> IDENT ("," IDENT)* 
+ *
+ * statement   -> printStmt | ifStmt | whileStmt | forStmt | breakStmt | continueStmt | returnStmt
+ *              | block | exprStmt 
+ * printStmt   -> "print" expression ";" 
+ * ifStmt      -> "if" "(" expression ")" block ("else" block)? 
+ * whileStmt   -> "while" "(" expression ")" block 
+ * forStmt     -> "for" "(" (declaration | exprStmt | ";")
+ *                         expression? ";" expression? ")" block
+ * breakStmt   -> "break" ";" 
+ * continueStmt-> "continue" ";" 
+ * returnStmt  -> "return" expression? ";" 
+ * block       -> "{" declaration* "}" 
+ * exprStmt    -> expression ";" 
+ *
+ * expression  -> assignment 
+ * assignment  -> (callOrMember) ( "=" | "+="|"-="|"*="|"/="|"%=" ) assignment | ternary 
+ * ternary     -> logic_or ("?" expression ":" expression)? 
+ * logic_or    -> logic_and ( "||" logic_and )* 
+ * logic_and   -> equality ( "&&" equality )* 
+ * equality    -> comparison ( ("==" | "!=") comparison )* 
+ * comparison  -> term ( (">" | ">=" | "<" | "<=") term )* 
+ * term        -> factor ( ("+" | "-") factor )* 
+ * factor      -> unary ( ("*" | "/" | "%") unary )* 
+ * unary       -> ("!" | "-") unary | callOrMember ;
+ * callOrMember-> primary ( "(" args? ")" | "." IDENT | "[" expression "]" )* 
+ * args        -> expression ("," expression)* ;
+ * primary     -> NUMBER | STRING | TRUE | FALSE | NULL | IDENT | "(" expression ")"
+ *              | array | object | functionExpr 
+ * array       -> "[" elements? "]" 
+ * elements    -> expression ("," expression)* 
+ * object      -> "{" (IDENT ":" expression) ("," IDENT ":" expression)* "}" | "{}" 
+ * functionExpr-> "function" "(" params? ")" block 
  */
 
-// Main parser class
 export class Parser {
-  // All tokens from the lexer
   private tokens: Token[];
-
-  // Index of the current token being looked at
   private current = 0;
 
-  // Save tokens into the parser instance
   constructor(tokens: Token[]) { this.tokens = tokens; }
 
-  /**
-   * Entry point for parsing the whole program.
-   * Reads a sequence of declarations until we reach EOF.
-   */
   parseProgram(): ProgramNode {
     const body: ASTNode[] = [];
     while (!this.isAtEnd()) body.push(this.declaration());
     return { type: "Program", body };
   }
 
-  // ======== Utility (helper) methods ========
-
-  // Peek at the current token without consuming it
+  // helpers
   private peek(): Token { return this.tokens[this.current]; }
-
-  // Look at the token just before the current one
   private previous(): Token { return this.tokens[this.current - 1]; }
-
-  // Check if we've reached the end (EOF token)
   private isAtEnd(): boolean { return this.peek().type === TokenType.EOF; }
+  private advance(): Token { if (!this.isAtEnd()) this.current++; return this.previous(); }
+  private check(type: TokenType): boolean { return !this.isAtEnd() && this.peek().type === type; }
+  private match(...types: TokenType[]): boolean { for (const t of types) { if (this.check(t)) { this.advance(); return true; } } return false; }
+  private consume(type: TokenType, msg: string): Token { if (this.check(type)) return this.advance(); throw new Error(`${msg} at '${this.peek().lexeme}'`); }
 
-  // Move forward one token and return the token we just passed
-  private advance(): Token { 
-    if (!this.isAtEnd()) this.current++; 
-    return this.previous(); 
-  }
-
-  // Check if the current token matches a given type
-  private check(type: TokenType): boolean { 
-    return !this.isAtEnd() && this.peek().type === type; 
-  }
-
-  // Try to match the current token against one of several types.
-  // If match found → consume token and return true.
-  private match(...types: TokenType[]): boolean { 
-    for (const t of types) { 
-      if (this.check(t)) { 
-        this.advance(); 
-        return true; 
-      } 
-    } 
-    return false; 
-  }
-
-  // Ensure the current token is of the given type, otherwise throw an error.
-  // If correct, consume and return it.
-  private consume(type: TokenType, msg: string): Token { 
-    if (this.check(type)) return this.advance(); 
-    throw new Error(`${msg} at '${this.peek().lexeme}'`); 
-  }
-
-  // ======== Top-level rules ========
-
-  /**
-   * declaration → varDecl | constDecl | funDecl | statement
-   * Figures out what kind of statement/declaration starts here.
-   */
   private declaration(): ASTNode {
     if (this.match(TokenType.VAR)) return this.varDecl("var");
     if (this.match(TokenType.LET)) return this.varDecl("let");
@@ -96,9 +77,6 @@ export class Parser {
     return this.statement();
   }
 
-  /**
-   * varDecl → ("var" | "let") IDENT ("=" expression)? ";"
-   */
   private varDecl(kind: "var"|"let"): VarDeclNode {
     const nameTok = this.consume(TokenType.IDENTIFIER, "Expected variable name");
     let initializer: ASTNode | undefined;
@@ -107,9 +85,6 @@ export class Parser {
     return { type: "VarDecl", kind, name: { type: "Identifier", name: nameTok.lexeme }, initializer };
   }
 
-  /**
-   * constDecl → "const" IDENT "=" expression ";"
-   */
   private constDecl(): ConstDeclNode {
     const nameTok = this.consume(TokenType.IDENTIFIER, "Expected constant name");
     this.consume(TokenType.EQUAL, "Expected '=' after const name");
@@ -118,10 +93,6 @@ export class Parser {
     return { type: "ConstDecl", name: { type: "Identifier", name: nameTok.lexeme }, initializer: init };
   }
 
-  /**
-   * funDecl → "function" IDENT? "(" params? ")" block
-   * 'named' is true when it's a top-level function declaration, false for anonymous
-   */
   private funDecl(named: boolean): FunctionDeclNode {
     let name: IdentifierNode | undefined;
     if (named && this.check(TokenType.IDENTIFIER)) {
@@ -140,25 +111,13 @@ export class Parser {
     return { type: "FunctionDecl", name, params, body };
   }
 
-  // ======== Statements ========
-
-  /**
-   * statement → printStmt | ifStmt | whileStmt | forStmt | breakStmt | continueStmt | returnStmt
-   *           | block | exprStmt
-   */
   private statement(): ASTNode {
     if (this.match(TokenType.PRINT)) return this.printStmt();
     if (this.match(TokenType.IF)) return this.ifStmt();
     if (this.match(TokenType.WHILE)) return this.whileStmt();
     if (this.match(TokenType.FOR)) return this.forStmt();
-    if (this.match(TokenType.BREAK)) { 
-      this.consume(TokenType.SEMICOLON, "Expected ';' after break"); 
-      return { type: "Break" }; 
-    }
-    if (this.match(TokenType.CONTINUE)) { 
-      this.consume(TokenType.SEMICOLON, "Expected ';' after continue"); 
-      return { type: "Continue" }; 
-    }
+    if (this.match(TokenType.BREAK)) { this.consume(TokenType.SEMICOLON, "Expected ';' after break"); return { type: "Break" }; }
+    if (this.match(TokenType.CONTINUE)) { this.consume(TokenType.SEMICOLON, "Expected ';' after continue"); return { type: "Continue" }; }
     if (this.match(TokenType.RETURN)) {
       let arg: ASTNode | undefined;
       if (!this.check(TokenType.SEMICOLON)) arg = this.expression();
@@ -170,14 +129,12 @@ export class Parser {
     return this.exprStmt();
   }
 
-  // printStmt → "print" expression ";"
   private printStmt(): PrintNode {
     const expr = this.expression();
     this.consume(TokenType.SEMICOLON, "Expected ';' after print");
     return { type: "Print", expression: expr };
   }
 
-  // ifStmt → "if" "(" expression ")" block ("else" block)?
   private ifStmt(): IfNode {
     this.consume(TokenType.LEFT_PAREN, "Expected '(' after 'if'");
     const cond = this.expression();
@@ -185,12 +142,11 @@ export class Parser {
     const thenBranch = this.block();
     let elseBranch: BlockNode | undefined;
     if (this.match(TokenType.ELSE)) {
-      elseBranch = this.block();
+        elseBranch = this.block();
     }
     return { type: "If", condition: cond, thenBranch, elseBranch };
-  }
+}
 
-  // whileStmt → "while" "(" expression ")" block
   private whileStmt(): WhileNode {
     this.consume(TokenType.LEFT_PAREN, "Expected '(' after while");
     const cond = this.expression();
@@ -199,7 +155,6 @@ export class Parser {
     return { type: "While", condition: cond, body };
   }
 
-  // forStmt → "for" "(" (declaration | exprStmt | ";") expression? ";" expression? ")" block
   private forStmt(): ForNode {
     this.consume(TokenType.LEFT_PAREN, "Expected '(' after for");
 
@@ -228,29 +183,23 @@ export class Parser {
     return { type: "For", init, condition, update, body };
   }
 
-  // block → "{" declaration* "}"
   private block(): BlockNode {
     const body: ASTNode[] = [];
     this.consume(TokenType.LEFT_BRACE, "Expected '{' to start block");
-    while (!this.check(TokenType.RIGHT_BRACE) && !this.isAtEnd()) 
-      body.push(this.declaration());
+    while (!this.check(TokenType.RIGHT_BRACE) && !this.isAtEnd()) body.push(this.declaration());
     this.consume(TokenType.RIGHT_BRACE, "Expected '}' after block");
     return { type: "Block", body };
   }
 
-  // exprStmt → expression ";"
   private exprStmt(): ExprStmtNode {
     const expr = this.expression();
     this.consume(TokenType.SEMICOLON, "Expected ';' after expression");
     return { type: "ExprStmt", expression: expr };
   }
 
-  // ======== Expressions ========
-
-  // expression → assignment
+  // expressions
   private expression(): ASTNode { return this.assignment(); }
 
-  // assignment → (callOrMember) ("="|"+="|"-="|"*="|"/="|"%=") assignment | ternary
   private assignment(): ASTNode {
     const left = this.ternary();
     if (this.match(
@@ -267,7 +216,6 @@ export class Parser {
     return left;
   }
 
-  // ternary → logic_or ("?" expression ":" expression)?
   private ternary(): ASTNode {
     let expr = this.logicOr();
     if (this.match(TokenType.QUESTION)) {
@@ -279,7 +227,6 @@ export class Parser {
     return expr;
   }
 
-  // logic_or → logic_and ("||" logic_and)*
   private logicOr(): ASTNode {
     let expr = this.logicAnd();
     while (this.match(TokenType.OR_OR)) {
@@ -289,7 +236,6 @@ export class Parser {
     return expr;
   }
 
-  // logic_and → equality ("&&" equality)*
   private logicAnd(): ASTNode {
     let expr = this.equality();
     while (this.match(TokenType.AND_AND)) {
@@ -299,7 +245,6 @@ export class Parser {
     return expr;
   }
 
-  // equality → comparison (("==" | "!=") comparison)*
   private equality(): ASTNode {
     let expr = this.comparison();
     while (this.match(TokenType.EQUAL_EQUAL, TokenType.BANG_EQUAL)) {
@@ -310,7 +255,6 @@ export class Parser {
     return expr;
   }
 
-  // comparison → term ((">" | ">=" | "<" | "<=") term)*
   private comparison(): ASTNode {
     let expr = this.term();
     while (this.match(TokenType.GREATER, TokenType.GREATER_EQUAL, TokenType.LESS, TokenType.LESS_EQUAL)) {
@@ -321,7 +265,6 @@ export class Parser {
     return expr;
   }
 
-  // term → factor (("+" | "-") factor)*
   private term(): ASTNode {
     let expr = this.factor();
     while (this.match(TokenType.PLUS, TokenType.MINUS)) {
@@ -332,7 +275,6 @@ export class Parser {
     return expr;
   }
 
-  // factor → unary (("*" | "/" | "%") unary)*
   private factor(): ASTNode {
     let expr = this.unary();
     while (this.match(TokenType.STAR, TokenType.SLASH, TokenType.PERCENT)) {
@@ -343,7 +285,6 @@ export class Parser {
     return expr;
   }
 
-  // unary → ("!" | "-") unary | callOrMember
   private unary(): ASTNode {
     if (this.match(TokenType.BANG, TokenType.MINUS)) {
       const op = this.previous().lexeme;
@@ -353,10 +294,6 @@ export class Parser {
     return this.callOrMember();
   }
 
-  // callOrMember handles:
-  //  - function calls: foo(arg1, arg2)
-  //  - property access: obj.prop
-  //  - array indexing: arr[expr]
   private callOrMember(): ASTNode {
     let expr = this.primary();
     while (true) {
@@ -379,7 +316,6 @@ export class Parser {
     return expr;
   }
 
-  // array → "[" elements? "]"
   private array(): ArrayNode {
     const elements: ASTNode[] = [];
     if (!this.check(TokenType.RIGHT_BRACKET)) {
@@ -389,7 +325,6 @@ export class Parser {
     return { type: "Array", elements };
   }
 
-  // object → "{" (IDENT ":" expression) ("," IDENT ":" expression)* "}" | "{}"
   private object(): ObjectNode {
     const properties: ObjectProp[] = [];
     if (!this.check(TokenType.RIGHT_BRACE)) {
@@ -404,8 +339,8 @@ export class Parser {
     return { type: "Object", properties };
   }
 
-  // functionExpr → "function" "(" params? ")" block
   private functionExpr(): FunctionDeclNode {
+    // current token is FUNCTION (already matched by caller)
     this.consume(TokenType.LEFT_PAREN, "Expected '(' after function");
     const params: IdentifierNode[] = [];
     if (!this.check(TokenType.RIGHT_PAREN)) {
@@ -419,10 +354,6 @@ export class Parser {
     return { type: "FunctionDecl", params, body };
   }
 
-  /**
-   * primary → NUMBER | STRING | TRUE | FALSE | NULL | IDENT | "(" expression ")"
-   *         | array | object | functionExpr
-   */
   private primary(): ASTNode {
     if (this.match(TokenType.FALSE))  return { type: "Boolean", value: false } as BooleanNode;
     if (this.match(TokenType.TRUE))   return { type: "Boolean", value: true } as BooleanNode;

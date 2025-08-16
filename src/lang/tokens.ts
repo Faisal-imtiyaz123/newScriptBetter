@@ -3,7 +3,8 @@ export enum TokenType {
   LEFT_PAREN, RIGHT_PAREN, LEFT_BRACE, RIGHT_BRACE, LEFT_BRACKET, RIGHT_BRACKET,
   COMMA, DOT, SEMICOLON, COLON, QUESTION, // :
   PLUS, MINUS, STAR, SLASH, PERCENT,
-  BANG, EQUAL, GREATER, LESS,
+  BANG, EQUAL, GREATER, LESS, PIPE,
+  AMP,
 
   // two-char
   BANG_EQUAL, EQUAL_EQUAL, GREATER_EQUAL, LESS_EQUAL,
@@ -16,6 +17,7 @@ export enum TokenType {
   // keywords
   VAR, LET, CONST, FUNCTION, RETURN, BREAK, CONTINUE,
   IF, ELSE, WHILE, FOR, TRUE, FALSE, NULL, PRINT,
+  STRING_TYPE, NUMBER_TYPE, BOOLEAN_TYPE, ANY_TYPE,
 
   EOF
 }
@@ -44,4 +46,8 @@ export const keywords: Record<string, TokenType> = {
   false: TokenType.FALSE,
   null: TokenType.NULL,
   print: TokenType.PRINT,
+  string: TokenType.STRING_TYPE,
+  number: TokenType.NUMBER_TYPE,
+  boolean: TokenType.BOOLEAN_TYPE,
+  any: TokenType.ANY_TYPE, 
 };
